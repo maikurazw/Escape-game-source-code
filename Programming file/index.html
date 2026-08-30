@@ -1,1 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escape Game Prototype</title>
+    <style>
+        /* Base settings for the entire screen */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050505; /* Darkness to hint at a crime scene */
+            font-family: sans-serif;
+        }
 
+        /* Viewport acting as the camera lens for 3D */
+        #viewport {
+            width: 100vw;
+            height: 100vh;
+            perspective: 800px; /* Depth perception strength */
+            perspective-origin: 50% 50%;
+        }
+
+        /* Container box representing the entire room */
+        #room {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            transform-style: preserve-3d;
+            transition: transform 0.1s linear; /* Smooth movement transition */
+        }
+
+        /* Common styles for walls and floor */
+        .wall {
+            position: absolute;
+            width: 1000px;
+            height: 600px;
+            left: calc(50vw - 500px);
+            top: calc(50vh - 300px);
+            border: 2px solid #222;
+            box-sizing: border-box;
+        }
+
+        /* Floor (with blood stain and signs of struggle) */
+        .floor {
+            width: 1000px;
+            height: 1000px;
+            left: calc(50vw - 500px);
+            top: calc(50vh - 500px);
+            background: radial-gradient(circle, #333 10%, #111 80%);
+            transform: rotateX(90deg) translateZ(-300px);
+            position: absolute;
+            transform-style: preserve-3d;
+        }
+
+        /* Representation of a minor blood stain (using pure CSS) */
+        .blood-stain {
+            position: absolute;
+            width: 80px;
+            height: 50px;
+            left: 400px;
+            top: 500px;
+            background: radial-gradient(circle, #4a0000 20%, #2a0000 70%, transparent 100%);
+            border-radius: 50% 40% 60% 40%;
+            opacity: 0.8;
+            filter: blur(2px);
+        }
+
+        /* Eerie message on the front wall */
+        .wall-front {
+            background: linear-gradient(to bottom, #222, #0a0a0a);
+            transform: translateZ(-500px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #5a0000;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #000;
+        }
+
+        /* Left and Right walls */
+        .wall-left  { background: #151515; transform: rotateY(90deg) translateZ(-500px); }
+        .wall-right { background: #151515; transform: rotateY(-90deg) translateZ(-500px); }
+
+        /* UI (Operation Guide Overlay) */
+        #ui {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #fff;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 5px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="viewport">
+        <div id="room">
+            <!-- Floor with blood stain -->
+            <div class="floor">
+                <div class="blood-stain"></div>
+            </div>
+            <!-- Front wall with a dying message -->
+            <div class="wall wall-front">GET OUT OF HERE</div>
+            <!-- Side walls -->
+            <div class="wall wall-left"></div>
+            <div class="wall wall-right"></div>
+        </div>
+    </div>
+
+    <div id="ui">
+        <strong>Controls:</strong><br>
+        W: Move Forward / S: Move Backward<br>
+        A: Turn Left / D: Turn Right
+    </div>
+
+    <script>
+        // State management for player position and orientation
+        let posX = 0;
+        let posZ = 0;
+        let rotationY = 0;
+
+        const moveSpeed = 15;
+        const rotateSpeed = 5;
+        const room = document.getElementById('room');
+
+        // Listen for keyboard input
+        document.addEventListener('keydown', (event) => {
+            const key = event.key.toLowerCase();
+
+            // A/D keys handle camera rotation (turning around)
+            if (key === 'a') rotationY += rotateSpeed;
+            if (key === 'd') rotationY -= rotateSpeed;
+
+            // Convert rotation angle to radians for movement calculations
+            const rad = (rotationY * Math.PI) / 180;
+
+            // W/S keys handle forward/backward movement based on the facing direction
+            if (key === 'w') {
+                posX += Math.sin(rad) * moveSpeed;
+                posZ += Math.cos(rad) * moveSpeed;
+            }
+            if (key === 's') {
+                posX -= Math.sin(rad) * moveSpeed;
+                posZ -= Math.cos(rad) * moveSpeed;
+            }
+
+            // Simple collision detection (keeps player within room boundaries)
+            posX = Math.max(-400, Math.min(400, posX));
+            posZ = Math.max(-400, Math.min(400, posZ));
+
+            // Update CSS 3D coordinates (moves the room in reverse to simulate player movement)
+            room.style.transform = `rotateY(${rotationY}deg) translate3D(${-posX}px, 0px, ${posZ}px)`;
+        });
+    </script>
+</body>
+</html>
