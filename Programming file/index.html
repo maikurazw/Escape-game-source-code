@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Escape Game Prototype</title>
+    <title>Escape Game - Movement & Action</title>
     <style>
         /* Base settings for the entire screen */
         body, html {
@@ -12,15 +12,16 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background-color: #050505; /* Darkness to hint at a crime scene */
+            background-color: #050505;
             font-family: sans-serif;
+            user-select: none;
         }
 
-        /* Viewport acting as the camera lens for 3D */
+        /* Viewport acting as the 3D camera lens */
         #viewport {
             width: 100vw;
             height: 100vh;
-            perspective: 800px; /* Depth perception strength */
+            perspective: 800px;
             perspective-origin: 50% 50%;
         }
 
@@ -30,7 +31,7 @@
             height: 100%;
             position: absolute;
             transform-style: preserve-3d;
-            transition: transform 0.1s linear; /* Smooth movement transition */
+            transition: transform 0.1s linear;
         }
 
         /* Common styles for walls and floor */
@@ -44,7 +45,7 @@
             box-sizing: border-box;
         }
 
-        /* Floor (with blood stain and signs of struggle) */
+        /* Floor with a blood stain */
         .floor {
             width: 1000px;
             height: 1000px;
@@ -56,20 +57,20 @@
             transform-style: preserve-3d;
         }
 
-        /* Representation of a minor blood stain (using pure CSS) */
+        /* Pure CSS blood stain asset on the floor */
         .blood-stain {
             position: absolute;
             width: 80px;
             height: 50px;
-            left: 400px;
-            top: 500px;
+            left: 450px;
+            top: 650px; /* Positioned slightly in front of the center */
             background: radial-gradient(circle, #4a0000 20%, #2a0000 70%, transparent 100%);
             border-radius: 50% 40% 60% 40%;
             opacity: 0.8;
             filter: blur(2px);
         }
 
-        /* Eerie message on the front wall */
+        /* Front wall with a creepy message */
         .wall-front {
             background: linear-gradient(to bottom, #222, #0a0a0a);
             transform: translateZ(-500px);
@@ -82,20 +83,64 @@
             text-shadow: 0 0 10px #000;
         }
 
-        /* Left and Right walls */
+        /* Side walls representing a closed space */
         .wall-left  { background: #151515; transform: rotateY(90deg) translateZ(-500px); }
         .wall-right { background: #151515; transform: rotateY(-90deg) translateZ(-500px); }
 
-        /* UI (Operation Guide Overlay) */
-        #ui {
+        /* UI Overlay for Controls Guide */
+        #ui-guide {
             position: absolute;
             bottom: 20px;
             left: 20px;
-            color: #fff;
-            background: rgba(0,0,0,0.7);
+            color: #aaa;
+            background: rgba(0, 0, 0, 0.7);
             padding: 15px;
             border-radius: 5px;
             pointer-events: none;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        /* Action Prompt HUD (Pop-up button when near an object) */
+        #action-prompt {
+            position: absolute;
+            top: 60%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            background: rgba(138, 0, 0, 0.8); /* Crimson background for tension */
+            padding: 12px 24px;
+            border: 2px solid #ff3333;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 18px;
+            letter-spacing: 1px;
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.5);
+            display: none; /* Hidden by default */
+            cursor: pointer;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.8; }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+            100% { opacity: 0.8; }
+        }
+
+        /* Investigation TextBox Overlay */
+        #message-box {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60%;
+            background: rgba(5, 5, 5, 0.95);
+            border: 1px solid #444;
+            padding: 20px;
+            color: #eee;
+            font-size: 16px;
+            display: none;
+            box-shadow: 0 0 20px #000;
         }
     </style>
 </head>
@@ -103,11 +148,11 @@
 
     <div id="viewport">
         <div id="room">
-            <!-- Floor with blood stain -->
+            <!-- Floor with interactive blood stain -->
             <div class="floor">
                 <div class="blood-stain"></div>
             </div>
-            <!-- Front wall with a dying message -->
+            <!-- Front wall with interactive dying message -->
             <div class="wall wall-front">GET OUT OF HERE</div>
             <!-- Side walls -->
             <div class="wall wall-left"></div>
@@ -115,14 +160,19 @@
         </div>
     </div>
 
-    <div id="ui">
+    <!-- Interactive HUD elements -->
+    <div id="action-prompt"> Press [E] or Click to INVESTIGATE </div>
+    <div id="message-box"></div>
+
+    <div id="ui-guide">
         <strong>Controls:</strong><br>
         W: Move Forward / S: Move Backward<br>
-        A: Turn Left / D: Turn Right
+        A: Turn Left / D: Turn Right<br>
+        E: Interact / Investigate
     </div>
 
     <script>
-        // State management for player position and orientation
+        // Player state management
         let posX = 0;
         let posZ = 0;
         let rotationY = 0;
@@ -130,19 +180,43 @@
         const moveSpeed = 15;
         const rotateSpeed = 5;
         const room = document.getElementById('room');
+        const actionPrompt = document.getElementById('action-prompt');
+        const messageBox = document.getElementById('message-box');
 
-        // Listen for keyboard input
+        // Define interactive object locations and triggers
+        // X and Z coordinates based on the 3D grid system
+        const poiList = [
+            {
+                name: "Dying Message",
+                x: 0, z: -430, radius: 100,
+                text: "A message written in dark red on the wall... It says 'GET OUT OF HERE'. The fluid looks dry but fresh."
+            },
+            {
+                name: "Blood Stain",
+                x: -50, z: -150, radius: 90,
+                text: "A small puddle of blood on the floor. It matches the trail leading towards the front wall."
+            }
+        ];
+
+        let activePOI = null;
+
+        // Main game input loop listener
         document.addEventListener('keydown', (event) => {
             const key = event.key.toLowerCase();
 
-            // A/D keys handle camera rotation (turning around)
+            // Hide text message box on any movement attempt
+            if (['w', 'a', 's', 'd'].includes(key)) {
+                messageBox.style.display = 'none';
+            }
+
+            // A/D keys handle camera orientation rotation
             if (key === 'a') rotationY += rotateSpeed;
             if (key === 'd') rotationY -= rotateSpeed;
 
-            // Convert rotation angle to radians for movement calculations
+            // Convert angle to radians for vector trajectory directional movement
             const rad = (rotationY * Math.PI) / 180;
 
-            // W/S keys handle forward/backward movement based on the facing direction
+            // W/S keys handle spatial position translation
             if (key === 'w') {
                 posX += Math.sin(rad) * moveSpeed;
                 posZ += Math.cos(rad) * moveSpeed;
@@ -152,13 +226,60 @@
                 posZ -= Math.cos(rad) * moveSpeed;
             }
 
-            // Simple collision detection (keeps player within room boundaries)
+            // Strict collision detection boundaries (keeps player inside the 3D room perimeter)
             posX = Math.max(-400, Math.min(400, posX));
             posZ = Math.max(-400, Math.min(400, posZ));
 
-            // Update CSS 3D coordinates (moves the room in reverse to simulate player movement)
+            // Apply inverse transformation matrices via CSS strings to simulate camera navigation
             room.style.transform = `rotateY(${rotationY}deg) translate3D(${-posX}px, 0px, ${posZ}px)`;
+
+            // Execute proximity scanner engine loop
+            checkProximity();
+
+            // Handle Interaction Trigger keybind
+            if (key === 'e' && activePOI) {
+                triggerInvestigation();
+            }
         });
+
+        // Trigger action click support for mobile device layouts
+        actionPrompt.addEventListener('click', () => {
+            if (activePOI) triggerInvestigation();
+        });
+
+        // Proximity calculation engine algorithm (Euclidean Distance Matrix calculation)
+        function checkProximity() {
+            activePOI = null;
+            let promptTriggered = false;
+
+            for (let poi of poiList) {
+                // Calculate distance between player node and object node coordinates
+                let dx = posX - poi.x;
+                let dz = posZ - poi.z;
+                let distance = Math.sqrt(dx * dx + dz * dz);
+
+                // If inside active interactive radius threshold bounds
+                if (distance < poi.radius) {
+                    activePOI = poi;
+                    promptTriggered = true;
+                    break;
+                }
+            }
+
+            // Direct DOM UI state rendering flags
+            if (promptTriggered) {
+                actionPrompt.style.display = 'block';
+            } else {
+                actionPrompt.style.display = 'none';
+            }
+        }
+
+        // Output textual context description event handlers
+        function triggerInvestigation() {
+            messageBox.innerText = activePOI.text;
+            messageBox.style.display = 'block';
+            actionPrompt.style.display = 'none'; // Conceal prompt during observation state
+        }
     </script>
 </body>
 </html>
